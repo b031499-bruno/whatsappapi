@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel WhatsApp - Baileys</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 600px; background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); padding: 20px; }
+        h2 { margin-top: 0; color: #075e54; text-align: center; }
+        
+        /* Área do QR Code */
+        #qr-section { text-align: center; padding: 20px; border: 2px dashed #25d366; border-radius: 8px; margin-bottom: 20px; }
+        #qr-image { max-width: 250px; margin-top: 10px; }
+        
+        /* Status */
+        .status { text-align: center; font-weight: bold; margin-bottom: 15px; padding: 8px; border-radius: 4px; }
+        .status.online { background-color: #d4edda; color: #155724; }
+        .status.offline { background-color: #f8d7da; color: #721c24; }
+
+        /* Lista de Mensagens */
+        #messages-list { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow-y: auto; border: 1px solid #ddd; border-radius: 6px; }
+        .message-item { padding: 12px 15px; border-bottom: 1px solid #eee; cursor: pointer; transition: background 0.2s; }
+        .message-item:hover { background-color: #f5f5f5; }
+        .message-item.selected { background-color: #e7f3ff; border-left: 4px solid #007bff; }
+        .msg-header { display: flex; justify-content: space-between; font-size: 0.85em; color: #666; margin-bottom: 4px; }
+        .msg-sender { font-weight: bold; color: #075e54; font-size: 1.1em; }
+        .msg-text { color: #333; }
+
+        /* Caixa de Resposta */
+        #reply-section { display: none; margin-top: 20px; padding-top: 15px; border-top: 2px solid #eee; }
+        #reply-target { font-weight: bold; color: #075e54; margin-bottom: 10px; display: block; }
+        .reply-box { display: flex; gap: 10px; }
+        input[type="text"] { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 1em; }
+        button { padding: 10px 20px; background-color: #25d366; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        button:hover { background-color: #1ebe5d; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>WhatsApp Web Simples</h2>
+    
+    <div id="status-bar" class="status offline">Aguardando conexão...</div>
+
+    <!-- Seção do QR Code (Sumirá quando conectar) -->
+    <div id="qr-section">
+        <p>Escaneie o QR Code abaixo com o seu WhatsApp:</p>
+        <img id="qr-image" src="" alt="Carregando QR Code..." />
+    </div>
+
+    <!-- Lista de Mensagens Recebidas -->
+    <h3>Mensagens Recebidas <small style="font-weight: normal; font-size: 0.7em;">(Clique para responder)</small></h3>
+    <ul id="messages-list">
+        <li id="empty-msg" style="padding: 15px; text-align: center; color: #888;">Nenhuma mensagem recebida ainda.</li>
+    </ul>
+
+    <!-- Seção de Resposta -->
+    <div id="reply-section">
+        <span id="reply-target">Respondendo para: </span>
+        <div class="reply-box">
+            <input type="text" id="reply-input" placeholder="Digite sua resposta..." />
+            <button onclick="sendReply()">Enviar</button>
+        </div>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+    const socket = io();
+    let selectedJid = null;
+
+    const qrSection = document.getElementById('qr-section');
+    const qrImage = document.getElementById('qr-image');
+    const statusBar = document.getElementById('status-bar');
+    const messagesList = document.getElementById('messages-list');
+    const replySection = document.getElementById('reply-section');
+    const replyTarget = document.getElementById('reply-target');
+    const replyInput = document.getElementById('reply-input');
+
+    // Recebe o QR Code do servidor
+    socket.on('qr', (qrDataUrl) => {
+        qrSection.style.display = 'block';
+        qrImage.src = qrDataUrl;
+        statusBar.textContent = 'Desconectado - Leia o QR Code';
+        statusBar.className = 'status offline';
+    });
+
+    // Quando conecta, remove o QR Code da tela
+    socket.on('connected', () => {
+        qrSection.style.display = 'none';
+        statusBar.textContent = 'Conectado ao WhatsApp!';
+        statusBar.className = 'status online';
+    });
+
+    // Quando desconecta
+    socket.on('disconnected', () => {
+        statusBar.textContent = 'Desconectado. Tentando reconectar...';
+        statusBar.className = 'status offline';
+    });
+
+    // Recebe uma nova mensagem e adiciona na lista
+    socket.on('new_message', (msg) => {
+        const emptyMsg = document.getElementById('empty-msg');
+        if (emptyMsg) emptyMsg.remove();
+
+        const li = document.createElement('li');
+        li.className = 'message-item';
+        li.innerHTML = `
+            <div class="msg-header">
+                <span class="msg-sender">${msg.sender}</span>
+                <span>${msg.timestamp}</span>
+            </div>
+            <div class="msg-text">${msg.text}</div>
+        `;
+
+        // Evento de clique na mensagem para abrir a resposta
+        li.onclick = () => {
+            document.querySelectorAll('.message-item').forEach(el => el.classList.remove('selected'));
+            li.classList.add('selected');
+            
+            selectedJid = msg.remoteJid;
+            replyTarget.textContent = `Respondendo para: ${msg.sender}`;
+            replySection.style.display = 'block';
+            replyInput.focus();
+        };
+
+        // Adiciona a mensagem mais recente no topo
+        messagesList.prepend(li);
+    });
+
+    // Envia a resposta para o servidor
+    function sendReply() {
+        const text = replyInput.value.trim();
+        if (!text || !selectedJid) return;
+
+        socket.emit('send_reply', { remoteJid: selectedJid, text });
+        replyInput.value = '';
+    }
+
+    // Permite enviar apertando Enter
+    replyInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendReply();
+    });
+
+    // Confirmação visual de que a resposta foi enviada
+    socket.on('reply_sent', ({ text }) => {
+        alert(`Resposta enviada: "${text}"`);
+        replySection.style.display = 'none';
+        document.querySelectorAll('.message-item').forEach(el => el.classList.remove('selected'));
+        selectedJid = null;
+    });
+</script>
+
+</body>
+</html>

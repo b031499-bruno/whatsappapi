@@ -1,0 +1,32 @@
+# Dependencias
+node_modules/
+
+# Sessao e credenciais do WhatsApp
+auth_info_baileys/
+
+# Variaveis de ambiente e credenciais locais
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Arquivos temporarios e caches
+.cache/
+.npm/
+coverage/
+dist/
+build/
+tmp/
+temp/
+
+# Arquivos de editores e sistemas operacionais
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
